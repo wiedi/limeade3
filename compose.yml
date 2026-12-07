@@ -1,0 +1,24 @@
+services:
+  api:
+    container_name: limeade3-api
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      - redis
+    environment:
+      RUN_MIGRATIONS: "yes"
+    image: api
+    ports:
+      - 8000:8000
+    volumes:
+      - .:/app/src
+  redis:
+      container_name: limeade3-redis
+      image: redis:8.12
+      volumes:
+        - redis-data:/data
+
+volumes:
+  redis-data:
+    driver: local

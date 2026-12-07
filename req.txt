@@ -1,10 +1,10 @@
-Django==3.0.6
-Markdown==3.2.2
-django-filter==2.2.0
-djangorestframework==3.11.0
-passlib==1.7.2
-pymongo==3.10.1
-# we now depend on unreleased devel for bugfixes
-git+https://github.com/drscream/python-stdnet@limeade3
-redis==3.5.2
-requests==2.23.0
+Django==6.1.4
+django-extensions==4.1
+django-filter==26.2.0
+djangorestframework==3.18.3
+gunicorn==27.0.1
+ipython==9.19.1
+passlib==1.9.6
+redis==8.2.0
+requests==2.34.2
+ruff==0.17.6

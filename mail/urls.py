@@ -1,11 +1,12 @@
-from django.conf.urls import url, include
+from django.urls import include, path
 from rest_framework import routers
-from mail.views import *
+
+from mail.views import MailAccountViewSet, MailAliasViewSet
 
 router = routers.DefaultRouter()
-router.register(r'account', MailAccountViewSet, 'mailaccount')
-router.register(r'alias',   MailAliasViewSet,   'mailalias')
+router.register(r"account", MailAccountViewSet, basename="mailaccount")
+router.register(r"alias", MailAliasViewSet, basename="mailalias")
 
 urlpatterns = [
-    url(r'^', include(router.urls)),
+	path("", include(router.urls)),
 ]

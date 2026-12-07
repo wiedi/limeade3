@@ -1,40 +1,94 @@
-import crypt
-from passlib.hash import sha512_crypt
-from stdnet import odm
-from advnet import fields
+from django.db import models
+from django.db.models import Value
+from django.db.models.functions import Concat
+from passlib.context import CryptContext
 
-class Account(odm.StdModel):
-	id       = fields.CompositeSymbolField('name', 'domain', seperator = '@', primary_key=True)
-	domain   = fields.SortableSymbolField()
-	name     = odm.SymbolField()
-	password = odm.CharField()
+from advnet.sync import RedisSyncMixin
 
-	submission_disabled  = odm.BooleanField(default=False)
-	subaddress_extension = odm.BooleanField(default=False)
-	spoofing_whitelist   = odm.CharField(default='')
+pwd_context = CryptContext(
+	schemes=[
+		"sha512_crypt",
+	],
+	default="sha512_crypt",
+)
 
-	def __unicode__(self):
-		return self.name + '@' + self.domain
 
-	def set_password(self, password):
-		self.password = sha512_crypt.encrypt(password)
+class Account(RedisSyncMixin):
+	name = models.CharField(max_length=255)
+	domain = models.CharField(max_length=255, db_index=True)
+	email = models.GeneratedField(
+		expression=Concat("name", Value("@"), "domain"),
+		output_field=models.CharField(max_length=511),
+		db_persist=True,
+	)
+	password = models.CharField(max_length=255)
+
+	submission_disabled = models.BooleanField(default=False)
+	subaddress_extension = models.BooleanField(default=False)
+	spoofing_whitelist = models.CharField(max_length=512, blank=True, default="")
+
+	redis_pk_attr = "email"
+	redis_fields = (
+		"password",
+		"submission_disabled",
+		"subaddress_extension",
+		"spoofing_whitelist",
+	)
+	redis_zset_indexes = ("domain",)
 
 	class Meta:
-		ordering = 'id'
+		ordering = ["email"]
+		constraints = [
+			models.UniqueConstraint(
+				fields=["name", "domain"],
+				name="unique_account_name_domain",
+				violation_error_message="An account with this name and domain already exists.",
+			)
+		]
 
-class Alias(odm.StdModel):
-	id       = fields.CompositeSymbolField('name', 'domain', seperator = '@', primary_key=True)
-	domain   = fields.SortableSymbolField()
-	name     = odm.SymbolField()
-	to       = odm.CharField()
+	def __str__(self):
+		return self.email or f"{self.name}@{self.domain}"
 
-	def __unicode__(self):
-		return self.name + '@' + self.domain
+	def set_password(self, raw_password):
+		if pwd_context.identify(raw_password):
+			self.password = raw_password
+		else:
+			self.password = pwd_context.hash(raw_password)
+
+	def save(self, *args, **kwargs):
+		self.name = self.name.strip().lower()
+		self.domain = self.domain.strip().lower()
+		super().save(*args, **kwargs)
+
+
+class Alias(RedisSyncMixin):
+	name = models.CharField(max_length=255)
+	domain = models.CharField(max_length=255, db_index=True)
+	email = models.GeneratedField(
+		expression=Concat("name", Value("@"), "domain"),
+		output_field=models.CharField(max_length=511),
+		db_persist=True,
+	)
+	to = models.CharField(max_length=512)
+
+	redis_pk_attr = "email"
+	redis_fields = ("to",)
+	redis_zset_indexes = ("domain",)
 
 	class Meta:
-		ordering = 'id'
+		ordering = ["email"]
+		constraints = [
+			models.UniqueConstraint(
+				fields=["name", "domain"],
+				name="unique_alias_name_domain",
+				violation_error_message="An alias with this name and domain already exists.",
+			)
+		]
 
-models = odm.Mapper('redis://localhost:6379')
-models.register(Account)
-models.register(Alias)
-	
+	def __str__(self):
+		return self.email or f"{self.name}@{self.domain}"
+
+	def save(self, *args, **kwargs):
+		self.name = self.name.strip().lower()
+		self.domain = self.domain.strip().lower()
+		super().save(*args, **kwargs)

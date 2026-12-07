@@ -1,110 +1,116 @@
-from rest_framework import viewsets, status, mixins
-from rest_framework.response import Response
+from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from advnet.mixins import AdvNetMixin
-from .serializers import *
-from .models import models
+from rest_framework.response import Response
 
-class MailAccountViewSet(
-		AdvNetMixin,
-		mixins.ListModelMixin,
-		mixins.RetrieveModelMixin,
-		mixins.DestroyModelMixin,
-		viewsets.GenericViewSet
-	):
+from .models import Account, Alias
+from .serializers import (
+	AccountPasswordSerializer,
+	AccountSerializer,
+	AccountUpdateSpoofingWhitelistSerializer,
+	AliasSerializer,
+	AliasUpdateSerializer,
+)
 
+
+class MailBaseViewSet(
+	mixins.ListModelMixin,
+	mixins.RetrieveModelMixin,
+	mixins.DestroyModelMixin,
+	viewsets.GenericViewSet,
+):
+	lookup_field = "email"
+	lookup_value_regex = r"[^/]+"
+
+	def get_queryset(self):
+		qs = super().get_queryset()
+		if domain := self.request.query_params.get("domain"):
+			qs = qs.filter(domain=domain.strip().lower())
+		return qs
+
+
+class MailAccountViewSet(MailBaseViewSet):
+	queryset = Account.objects.all()
 	serializer_class = AccountSerializer
-	filter_fields    = ('domain',)
-	model            = models.account
 
 	def create(self, request):
 		serializer = AccountSerializer(data=request.data)
 		if serializer.is_valid():
-			account = models.account.new(**serializer.data)
-			account.set_password(serializer.data['password'])
-			account.save()
-			return Response(AccountSerializer(account).data, status=status.HTTP_201_CREATED)
-		else:
-			return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+			account = serializer.save()
+			return Response(
+				AccountSerializer(account).data, status=status.HTTP_201_CREATED
+			)
+		return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-	@action(detail=False)
-	def set_password(self, request, id=None):
+	@action(
+		detail=True,
+		methods=[
+			"post",
+		],
+	)
+	def set_password(self, request, email=None):
 		account = self.get_object()
-		serializer = AccountPasswordSerializer(data=request.data)
+		serializer = AccountPasswordSerializer(account, data=request.data)
 		if serializer.is_valid():
-			account.set_password(serializer.data['password'])
-			account.save()
-			return Response({'status': 'password set'})
+			serializer.save()
+			return Response({"status": "password set"})
 		else:
 			return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-	@action(detail=False)
-	def set_spoofing_whitelist(self, request, id=None):
+	@action(detail=True, methods=["post"])
+	def set_spoofing_whitelist(self, request, email=None):
 		account = self.get_object()
-		serializer = AccountUpdateSpoofingWhitelistSerializer(data=request.data)
+		serializer = AccountUpdateSpoofingWhitelistSerializer(account, data=request.data)
 		if serializer.is_valid():
-			account.spoofing_whitelist = serializer.data['spoofing_whitelist']
-			account.save()
-			return Response({'status': 'spoofing_whitelist set'})
-		else:
-			return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+			serializer.save()
+			return Response({"status": "spoofing_whitelist set"})
+		return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-	@action(detail=False)
-	def disable_submission(self, request, id=None):
+	@action(detail=True, methods=["post"])
+	def disable_submission(self, request, email=None):
 		account = self.get_object()
 		account.submission_disabled = True
 		account.save()
-		return Response({'status': 'submission disabled'})
+		return Response({"status": "submission disabled"})
 
-	@action(detail=False)
-	def enable_submission(self, request, id=None):
+	@action(detail=True, methods=["post"])
+	def enable_submission(self, request, email=None):
 		account = self.get_object()
 		account.submission_disabled = False
 		account.save()
-		return Response({'status': 'submission enabled'})
+		return Response({"status": "submission enabled"})
 
-	@action(detail=False)
-	def enable_subaddress(self, request, id=None):
+	@action(detail=True, methods=["post"])
+	def enable_subaddress(self, request, email=None):
 		account = self.get_object()
 		account.subaddress_extension = True
 		account.save()
-		return Response({'status': 'subaddress extension mode enabled'})
+		return Response({"status": "subaddress extension mode enabled"})
 
-	@action(detail=False)
-	def disable_subaddress(self, request, id=None):
+	@action(detail=True, methods=["post"])
+	def disable_subaddress(self, request, email=None):
 		account = self.get_object()
 		account.subaddress_extension = False
 		account.save()
-		return Response({'status': 'subaddress extension mode disabled'})
+		return Response({"status": "subaddress extension mode disabled"})
 
 
-class MailAliasViewSet(
-		AdvNetMixin,
-		mixins.ListModelMixin,
-		mixins.RetrieveModelMixin,
-		mixins.DestroyModelMixin,
-		viewsets.GenericViewSet
-	):
-
+class MailAliasViewSet(MailBaseViewSet):
+	queryset = Alias.objects.all()
 	serializer_class = AliasSerializer
-	filter_fields    = ('domain',)
-	model            = models.alias
 
 	def create(self, request):
 		serializer = AliasSerializer(data=request.data)
 		if serializer.is_valid():
-			alias = models.alias.new(**serializer.data)
-			alias.save()
+			alias = serializer.save()
 			return Response(AliasSerializer(alias).data, status=status.HTTP_201_CREATED)
 		else:
 			return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-	def update(self, request, id=None):
+	def update(self, request, email=None):
 		alias = self.get_object()
-		serializer = AliasUpdateSerializer(data=request.data)
+		serializer = AliasUpdateSerializer(alias, data=request.data)
 		if serializer.is_valid():
-			alias.to = serializer.data['to']
-			alias.save()
+			alias = serializer.save()
 			return Response(AliasSerializer(alias).data, status=status.HTTP_200_OK)
 		else:
 			return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
