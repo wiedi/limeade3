@@ -1,3 +1,8 @@
+import secrets
+
+import dns.exception
+import dns.resolver
+from django.conf import settings
 from django.db import models
 from django.db.models import Value
 from django.db.models.functions import Concat
@@ -11,6 +16,10 @@ pwd_context = CryptContext(
 	],
 	default="sha512_crypt",
 )
+
+
+def generate_token():
+	return secrets.token_urlsafe(24)
 
 
 class Account(RedisSyncMixin):
@@ -92,3 +101,39 @@ class Alias(RedisSyncMixin):
 		self.name = self.name.strip().lower()
 		self.domain = self.domain.strip().lower()
 		super().save(*args, **kwargs)
+
+
+class Import(models.Model):
+	name = models.CharField(max_length=255, unique=True)
+	url = models.URLField(max_length=512, unique=True)
+	token = models.CharField(
+		max_length=64,
+		unique=True,
+		default=generate_token,
+	)
+	enabled = models.BooleanField(default=True)
+
+	class Meta:
+		ordering = ["name"]
+
+	def __str__(self):
+		return self.name
+
+	def check_dns_for_domain(self, domain):
+		qname = f"{settings.IMPORT_DNS_TOKEN_PREFIX}.{domain}"
+		try:
+			answers = dns.resolver.resolve(qname, "TXT", lifetime=5.0)
+		except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+			# allow unclaimed for now
+			return True
+		except dns.exception.DNSException:
+			return False
+
+		for rdata in answers:
+			txt_value = "".join(
+				part.decode("utf-8", errors="ignore") for part in rdata.strings
+			).strip()
+			if txt_value == self.token:
+				return True
+
+		return False

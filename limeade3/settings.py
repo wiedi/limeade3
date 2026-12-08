@@ -78,6 +78,16 @@ DATABASES = {
 	"default": {
 		"ENGINE": "django.db.backends.sqlite3",
 		"NAME": BASE_DIR / "db/db.sqlite3",
+		"OPTIONS": {
+			"transaction_mode": "IMMEDIATE",
+			"timeout": 20,
+			"init_command": """
+				PRAGMA journal_mode=WAL;
+				PRAGMA synchronous=NORMAL;
+				PRAGMA cache_size=-16000;
+				PRAGMA temp_store=MEMORY;
+			""",
+		},
 	}
 }
 
@@ -118,3 +128,7 @@ REST_FRAMEWORK = {
 
 
 STATIC_ROOT = BASE_DIR / "static/"
+
+# Infra
+
+IMPORT_DNS_TOKEN_PREFIX = os.environ.get("IMPORT_DNS_TOKEN_PREFIX", "_core-mail-token")
